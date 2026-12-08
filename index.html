@@ -213,6 +213,7 @@
       overflow-y: scroll;
       scroll-snap-type: y mandatory;
       scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
     }
 
     .image-wrapper {
@@ -234,6 +235,12 @@
       transform-origin: center center;
       transition: transform 0.1s ease-out;
       cursor: grab;
+      /* Mengizinkan scroll vertikal normal di HP saat gambar tidak di-zoom */
+      touch-action: pan-y;
+    }
+
+    .image-wrapper img.zoomed {
+      /* Saat gambar di-zoom, sentuhan dialihkan penuh untuk menggeser (pan) gambar */
       touch-action: none;
     }
 
@@ -539,7 +546,9 @@
             pointX: 0,
             pointY: 0,
             start: { x: 0, y: 0 },
-            isPanning: false
+            isPanning: false,
+            initialPinchDistance: null,
+            initialScale: 1
           };
 
           setupZoomPan(img, fileId);
@@ -589,6 +598,14 @@
 
     // Zoom & Pan Functions
     function setTransform(imgObj) {
+      if (imgObj.scale <= 1) {
+        imgObj.scale = 1;
+        imgObj.pointX = 0;
+        imgObj.pointY = 0;
+        imgObj.element.classList.remove('zoomed');
+      } else {
+        imgObj.element.classList.add('zoomed');
+      }
       imgObj.element.style.transform = `translate(${imgObj.pointX}px, ${imgObj.pointY}px) scale(${imgObj.scale})`;
     }
 
@@ -603,10 +620,6 @@
       if (!currentActiveId) return;
       const imgObj = allImageElements[currentActiveId];
       imgObj.scale = Math.max(imgObj.scale - 0.3, 1);
-      if (imgObj.scale === 1) {
-        imgObj.pointX = 0;
-        imgObj.pointY = 0;
-      }
       setTransform(imgObj);
     }
 
@@ -619,39 +632,102 @@
       setTransform(imgObj);
     }
 
+    function getTouchDistance(touches) {
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      return Math.hypot(dx, dy);
+    }
+
     function setupZoomPan(img, id) {
       const imgObj = allImageElements[id];
 
-      // Mouse Wheel Zoom
+      // 1. Mouse Wheel Zoom (PC)
       img.addEventListener('wheel', (e) => {
         e.preventDefault();
         const delta = e.deltaY < 0 ? 0.2 : -0.2;
         imgObj.scale = Math.min(Math.max(1, imgObj.scale + delta), 5);
-        if (imgObj.scale === 1) {
-          imgObj.pointX = 0;
-          imgObj.pointY = 0;
-        }
         setTransform(imgObj);
       }, { passive: false });
 
-      // Drag / Pan Events
-      img.addEventListener('pointerdown', (e) => {
+      // 2. Mouse Drag / Pan (PC)
+      img.addEventListener('mousedown', (e) => {
         if (imgObj.scale > 1) {
+          e.preventDefault();
           imgObj.isPanning = true;
           imgObj.start = { x: e.clientX - imgObj.pointX, y: e.clientY - imgObj.pointY };
-          img.setPointerCapture(e.pointerId);
         }
       });
 
-      img.addEventListener('pointermove', (e) => {
+      window.addEventListener('mousemove', (e) => {
         if (!imgObj.isPanning) return;
         imgObj.pointX = e.clientX - imgObj.start.x;
         imgObj.pointY = e.clientY - imgObj.start.y;
         setTransform(imgObj);
       });
 
-      img.addEventListener('pointerup', () => {
+      window.addEventListener('mouseup', () => {
         imgObj.isPanning = false;
+      });
+
+      // 3. Touch Events: Pinch-to-Zoom (2 Jari) & Pan (1 Jari saat Zoom) di HP
+      let lastTapTime = 0;
+
+      img.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          // Mulai cubit 2 jari
+          e.preventDefault();
+          imgObj.isPanning = false;
+          imgObj.initialPinchDistance = getTouchDistance(e.touches);
+          imgObj.initialScale = imgObj.scale;
+        } else if (e.touches.length === 1) {
+          // Deteksi double-tap untuk zoom cepat
+          const now = Date.now();
+          if (now - lastTapTime < 300) {
+            e.preventDefault();
+            if (imgObj.scale > 1) {
+              imgObj.scale = 1;
+            } else {
+              imgObj.scale = 2.5;
+            }
+            setTransform(imgObj);
+          }
+          lastTapTime = now;
+
+          // Jika sedang di-zoom, aktifkan geser 1 jari
+          if (imgObj.scale > 1) {
+            imgObj.isPanning = true;
+            imgObj.start = {
+              x: e.touches[0].clientX - imgObj.pointX,
+              y: e.touches[0].clientY - imgObj.pointY
+            };
+          }
+        }
+      }, { passive: false });
+
+      img.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && imgObj.initialPinchDistance) {
+          // Proses cubit 2 jari (Pinch-to-Zoom)
+          e.preventDefault();
+          const currentDistance = getTouchDistance(e.touches);
+          const scaleFactor = currentDistance / imgObj.initialPinchDistance;
+          imgObj.scale = Math.min(Math.max(1, imgObj.initialScale * scaleFactor), 5);
+          setTransform(imgObj);
+        } else if (e.touches.length === 1 && imgObj.isPanning && imgObj.scale > 1) {
+          // Geser gambar dengan 1 jari saat posisi zoomed
+          e.preventDefault();
+          imgObj.pointX = e.touches[0].clientX - imgObj.start.x;
+          imgObj.pointY = e.touches[0].clientY - imgObj.start.y;
+          setTransform(imgObj);
+        }
+      }, { passive: false });
+
+      img.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) {
+          imgObj.initialPinchDistance = null;
+        }
+        if (e.touches.length === 0) {
+          imgObj.isPanning = false;
+        }
       });
     }
 

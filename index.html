@@ -58,6 +58,38 @@
       }
     }
 
+    /* Penyesuaian khusus tampilan layar HP / Android (maksimal 50% layar) */
+    @media (max-width: 768px) {
+      #sidebar {
+        width: 50vw;
+        max-width: 50%;
+      }
+      .sidebar-header {
+        padding: 10px 12px;
+      }
+      .sidebar-header h2 {
+        font-size: 0.88rem;
+      }
+      .sidebar-header .btn {
+        padding: 4px 8px;
+        font-size: 0.78rem;
+      }
+      .sidebar-content {
+        padding: 6px;
+      }
+      .folder-title {
+        padding: 6px 8px;
+        font-size: 0.78rem;
+      }
+      .file-list {
+        padding-left: 8px;
+      }
+      .file-item {
+        padding: 5px 8px;
+        font-size: 0.75rem;
+      }
+    }
+
     .sidebar-header {
       padding: 15px;
       background-color: #252526;

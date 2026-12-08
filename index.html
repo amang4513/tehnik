@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Daftar Materi Viewer</title>
+  <style>
+    :root {
+      --sidebar-width: 320px;
+      --bg-color: #1a1a1a;
+      --panel-bg: #2d2d2d;
+      --text-color: #e0e0e0;
+      --accent-color: #007acc;
+      --active-color: #0e639c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+    }
+
+    /* --- Sidebar Styles --- */
+    #sidebar {
+      width: var(--sidebar-width);
+      height: 100vh;
+      background-color: var(--panel-bg);
+      border-right: 1px solid #404040;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.3s ease;
+      z-index: 100;
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+
+    #sidebar.hidden {
+      transform: translateX(-100%);
+    }
+
+    @media (min-width: 769px) {
+      #sidebar {
+        position: relative;
+      }
+      #sidebar.hidden {
+        margin-left: calc(-1 * var(--sidebar-width));
+        transform: none;
+      }
+    }
+
+    .sidebar-header {
+      padding: 15px;
+      background-color: #252526;
+      border-bottom: 1px solid #404040;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .sidebar-header h2 {
+      font-size: 1rem;
+      color: #fff;
+    }
+
+    .sidebar-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+    }
+
+    .folder-group {
+      margin-bottom: 8px;
+    }
+
+    .folder-title {
+      font-weight: bold;
+      padding: 8px 10px;
+      background-color: #333333;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+
+    .folder-title:hover {
+      background-color: #3e3e42;
+    }
+
+    .folder-icon {
+      margin-right: 6px;
+    }
+
+    .file-list {
+      list-style: none;
+      padding-left: 12px;
+      display: none;
+    }
+
+    .file-list.open {
+      display: block;
+    }
+
+    .file-item {
+      padding: 6px 10px;
+      margin: 2px 0;
+      font-size: 0.82rem;
+      cursor: pointer;
+      border-radius: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #cccccc;
+    }
+
+    .file-item:hover {
+      background-color: #37373d;
+      color: #fff;
+    }
+
+    .file-item.active {
+      background-color: var(--active-color);
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    /* --- Main Content / Viewer --- */
+    #main-content {
+      flex: 1;
+      height: 100vh;
+      position: relative;
+      background-color: #121212;
+      overflow: hidden;
+    }
+
+    /* Controls Bar */
+    .controls-bar {
+      position: absolute;
+      top: 15px;
+      left: 15px;
+      z-index: 50;
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      background: rgba(45, 45, 45, 0.85);
+      border: 1px solid #555;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      font-weight: bold;
+      user-select: none;
+    }
+
+    .btn:hover {
+      background: var(--accent-color);
+    }
+
+    /* Gallery Container for Vertical Snap Scrolling */
+    #gallery-container {
+      width: 100%;
+      height: 100%;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      scroll-behavior: smooth;
+    }
+
+    .image-wrapper {
+      width: 100%;
+      height: 100vh;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .image-wrapper img {
+      max-height: 100%;
+      max-width: 100%;
+      object-fit: contain;
+      transform-origin: center center;
+      transition: transform 0.1s ease-out;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .image-wrapper img:active {
+      cursor: grabbing;
+    }
+
+    /* Label overlay */
+    .img-title {
+      position: absolute;
+      bottom: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.75);
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      pointer-events: none;
+      color: #fff;
+      text-align: center;
+      max-width: 90%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <h2>Daftar Materi</h2>
+      <button class="btn" id="close-sidebar-btn" onclick="toggleSidebar()">✕</button>
+    </div>
+    <div class="sidebar-content" id="sidebar-tree">
+      <!-- Menu item di-generate via JavaScript -->
+    </div>
+  </div>
+
+  <!-- MAIN VIEWER AREA -->
+  <div id="main-content">
+    <div class="controls-bar">
+      <button class="btn" onclick="toggleSidebar()">☰ Menu</button>
+      <button class="btn" onclick="zoomIn()">+</button>
+      <button class="btn" onclick="zoomOut()">-</button>
+      <button class="btn" onclick="resetZoom()">Reset</button>
+    </div>
+
+    <!-- Gallery Viewport -->
+    <div id="gallery-container">
+      <!-- Gambar dimasukkan via JS -->
+    </div>
+  </div>
+
+  <script>
+    // Data Struktur Gambar sesuai isi daftar.txt
+    const galleryData = [
+      {
+        folderPath: "",
+        folderName: "Utama",
+        files: [
+          "sampul.webp"
+        ]
+      },
+      {
+        folderPath: "Mesin",
+        folderName: "Mesin",
+        files: [
+          "3D print,.webp",
+          "3D scan.webp",
+          "AGV & AM.webp",
+          "Arduino Uno.webp",
+          "Conveyor 2.webp",
+          "Conveyor.webp",
+          "Dryer.webp",
+          "EDM Drill.webp",
+          "esp32.webp",
+          "HUMANOID.webp",
+          "induksi heater.webp",
+          "Laser.webp",
+          "LATHE.webp",
+          "Lighting.webp",
+          "mesin blasting.webp",
+          "Mesin CMM.webp",
+          "Mesin CNC Lathe.webp",
+          "Mesin Grafit (Graphite).webp",
+          "mesin hammer dan mesin press.webp",
+          "Mesin Shoot blasting.webp",
+          "Mesin Vacum Nitriding.webp",
+          "Mesin Wirecut.webp",
+          "MOBIL LISTRIK.webp",
+          "Raspberry.webp",
+          "Robot ARM.webp",
+          "SCADA System.webp",
+          "Server.webp",
+          "wireless charge.webp"
+        ]
+      },
+      {
+        folderPath: "Software",
+        folderName: "Software",
+        files: [
+          "Alur integrasi AI.webp",
+          "Analitik Ai.webp",
+          "Arsitekture Sistem, integrasi  Ai.webp",
+          "Bahasa pemograman  Ai.webp",
+          "CAD, CAM DAN CAE.webp",
+          "Chatbot & Asisten virtual Ai.webp",
+          "Deep Learning  Ai.webp",
+          "Deteksi Obyek Ai & Mesin Ainya.webp",
+          "Integrasi Design engginering A.webp",
+          "integrasi otomasi industri Ai.webp",
+          "Machine Learning AI.webp",
+          "Materi Pembutan Gambar &video Ai & Mesinnya.webp",
+          "Mengenal Ai.webp",
+          "Mesin hardware Ai.webp",
+          "nlp Ai.webp",
+          "Perkembangan & Jenis AI.webp",
+          "phython.webp",
+          "PLC.webp"
+        ]
+      },
+      {
+        folderPath: "Standard",
+        folderName: "Standard",
+        files: [
+          "7 Basic Quality Tools.webp",
+          "8 pemborosan.webp",
+          "BAHAN WELDING.webp",
+          "besi.webp",
+          "Cahaya Lampu Industri.webp",
+          "Fits and Tolerances.webp",
+          "GD & T pada gambar tehnik.webp",
+          "HEIJUNKA.webp",
+          "IATF.webp",
+          "ISO 14001.webp",
+          "ISO 9001.webp",
+          "Japan Production Tools_ SGI Infographic.webp",
+          "JIS & ISO.webp",
+          "JIT.webp",
+          "kaizen.webp",
+          "Kalkulasi Beban & Kapasitas Kabel.webp",
+          "KANBAN.webp",
+          "kijumen kanri 2.webp",
+          "kijumen kanri.webp",
+          "LEVETASE MAHNET.webp",
+          "lifter.webp",
+          "Materi  pengerasan.webp",
+          "MSDS.webp",
+          "Parametric Modeling  dan Direct Modeling.webp",
+          "PDCA.webp",
+          "pelumasan.webp",
+          "pemakaian Air.webp",
+          "pemakaian listrik.webp",
+          "pengerasan pada besi,.webp",
+          "pengerasan pada besi.webp",
+          "Power Quality & Harmonic,.webp",
+          "Predictive Maintenance (PdM).webp",
+          "QCC.webp",
+          "Rougness 2.webp",
+          "Rougness.webp",
+          "SAGYOKANSATSU.webp",
+          "SNI.webp",
+          "standard JIS B Komponen mesin.webp",
+          "standard JIS G.webp",
+          "Suara ultrasonik.webp"
+        ]
+      },
+      {
+        folderPath: "Tools &Alat",
+        folderName: "Tools &Alat",
+        files: [
+          "Abrading & Polishin.webp",
+          "Actuator.webp",
+          "Alat Pengujian Non-Destruktif (NDT) & Sifat Material.webp",
+          "battery.webp",
+          "Bearing.webp",
+          "collar cell.webp",
+          "contaktor.webp",
+          "Copling.webp",
+          "Display led.webp",
+          "Drill  Mata Bor.webp",
+          "Ethernet 1.webp",
+          "Ethernet.webp",
+          "Filtering.webp",
+          "Gas Detector.webp",
+          "Geometri2.webp",
+          "Grafite.webp",
+          "HMI (Human Machine Interface.webp",
+          "IC.webp",
+          "INFRA MERAH.webp",
+          "inverter.webp",
+          "inverter2.webp",
+          "Inverter3.webp",
+          "IOT.webp",
+          "IOT2.webp",
+          "ip Andress.webp",
+          "kamera thermal.webp",
+          "Kebocoran Angin.webp",
+          "lan.webp",
+          "MCB.webp",
+          "Memory.webp",
+          "mikrometer.webp",
+          "Motor DC.webp",
+          "Motor induksi 1Fasa.webp",
+          "motor induksi 3 fasa.webp",
+          "motor Listrik.webp",
+          "Motor Servo.webp",
+          "Motor Stepper.webp",
+          "nut, Bolt, Washer & Fastening Knowledge.webp",
+          "panel surya 2.webp",
+          "pengelasan.webp",
+          "Pipe, Tubing, Hose & Fittings.webp",
+          "Pipe, Tubing, Hose & Fittings2.webp",
+          "Pneumatik.webp",
+          "Pressure & Temperature Control.webp",
+          "Rantai.webp",
+          "relay.webp",
+          "Sensor.webp",
+          "Single Line Diagram (SLD.webp",
+          "Sproket gear.webp",
+          "standard baku kebisingan di industri, kenapa.webp",
+          "Transducer ultrasonik.webp",
+          "Transmisi Daya Mekanis.webp",
+          "Valve.webp",
+          "Welding.webp"
+        ]
+      }
+    ];
+
+    const sidebarTree = document.getElementById('sidebar-tree');
+    const galleryContainer = document.getElementById('gallery-container');
+    let allImageElements = {};
+
+    // Helper untuk encode URI Path dengan aman
+    function buildImgSrc(folderPath, fileName) {
+      if (!folderPath) {
+        return encodeURIComponent(fileName);
+      }
+      const parts = folderPath.split('/');
+      parts.push(fileName);
+      return parts.map(p => encodeURIComponent(p)).join('/');
+    }
+
+    function sanitizeId(str) {
+      return str.replace(/[^a-zA-Z0-9]/g, '_');
+    }
+
+    // Render Navigation Sidebar & Gallery
+    function renderApp() {
+      galleryData.forEach((group, groupIdx) => {
+        const folderDiv = document.createElement('div');
+        folderDiv.className = 'folder-group';
+
+        const folderTitle = document.createElement('div');
+        folderTitle.className = 'folder-title';
+        folderTitle.innerHTML = `<span>📂 ${group.folderName}</span> <span>❯</span>`;
+        folderTitle.onclick = () => {
+          const list = folderDiv.querySelector('.file-list');
+          list.classList.toggle('open');
+        };
+
+        const fileList = document.createElement('ul');
+        fileList.className = 'file-list';
+        if (groupIdx === 0) fileList.classList.add('open');
+
+        group.files.forEach(fileName => {
+          const fullPath = group.folderPath ? `${group.folderPath}/${fileName}` : fileName;
+          const fileId = sanitizeId(fullPath);
+
+          // Add to Sidebar
+          const li = document.createElement('li');
+          li.className = 'file-item';
+          li.dataset.targetId = fileId;
+          li.innerText = fileName.replace(/\.webp$/i, '');
+          li.onclick = () => scrollToImage(fileId);
+          fileList.appendChild(li);
+
+          // Render Image to Viewer
+          const imgWrapper = document.createElement('div');
+          imgWrapper.className = 'image-wrapper';
+          imgWrapper.id = `wrapper-${fileId}`;
+
+          const img = document.createElement('img');
+          img.src = buildImgSrc(group.folderPath, fileName);
+          img.alt = fileName;
+          img.loading = "lazy";
+          img.dataset.id = fileId;
+
+          const title = document.createElement('div');
+          title.className = 'img-title';
+          title.innerText = fullPath;
+
+          imgWrapper.appendChild(img);
+          imgWrapper.appendChild(title);
+          galleryContainer.appendChild(imgWrapper);
+
+          // Save State Reference for Zoom & Pan
+          allImageElements[fileId] = {
+            element: img,
+            scale: 1,
+            pointX: 0,
+            pointY: 0,
+            start: { x: 0, y: 0 },
+            isPanning: false
+          };
+
+          setupZoomPan(img, fileId);
+        });
+
+        folderDiv.appendChild(folderTitle);
+        folderDiv.appendChild(fileList);
+        sidebarTree.appendChild(folderDiv);
+      });
+    }
+
+    // Toggle Sidebar
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('hidden');
+    }
+
+    // Scroll Ke Gambar Pilihan
+    function scrollToImage(fileId) {
+      const target = document.getElementById(`wrapper-${fileId}`);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+        if (window.innerWidth <= 768) {
+          document.getElementById('sidebar').classList.add('hidden');
+        }
+      }
+    }
+
+    // Active Item Marker pada Sidebar saat Scroll
+    let currentActiveId = null;
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const img = entry.target.querySelector('img');
+          if (img) {
+            currentActiveId = img.dataset.id;
+            updateActiveSidebarItem(currentActiveId);
+          }
+        }
+      });
+    }, { threshold: 0.6 });
+
+    function updateActiveSidebarItem(id) {
+      document.querySelectorAll('.file-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.targetId === id);
+      });
+    }
+
+    // Zoom & Pan Functions
+    function setTransform(imgObj) {
+      imgObj.element.style.transform = `translate(${imgObj.pointX}px, ${imgObj.pointY}px) scale(${imgObj.scale})`;
+    }
+
+    function zoomIn() {
+      if (!currentActiveId) return;
+      const imgObj = allImageElements[currentActiveId];
+      imgObj.scale = Math.min(imgObj.scale + 0.3, 5);
+      setTransform(imgObj);
+    }
+
+    function zoomOut() {
+      if (!currentActiveId) return;
+      const imgObj = allImageElements[currentActiveId];
+      imgObj.scale = Math.max(imgObj.scale - 0.3, 1);
+      if (imgObj.scale === 1) {
+        imgObj.pointX = 0;
+        imgObj.pointY = 0;
+      }
+      setTransform(imgObj);
+    }
+
+    function resetZoom() {
+      if (!currentActiveId) return;
+      const imgObj = allImageElements[currentActiveId];
+      imgObj.scale = 1;
+      imgObj.pointX = 0;
+      imgObj.pointY = 0;
+      setTransform(imgObj);
+    }
+
+    function setupZoomPan(img, id) {
+      const imgObj = allImageElements[id];
+
+      // Mouse Wheel Zoom
+      img.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.2 : -0.2;
+        imgObj.scale = Math.min(Math.max(1, imgObj.scale + delta), 5);
+        if (imgObj.scale === 1) {
+          imgObj.pointX = 0;
+          imgObj.pointY = 0;
+        }
+        setTransform(imgObj);
+      }, { passive: false });
+
+      // Drag / Pan Events
+      img.addEventListener('pointerdown', (e) => {
+        if (imgObj.scale > 1) {
+          imgObj.isPanning = true;
+          imgObj.start = { x: e.clientX - imgObj.pointX, y: e.clientY - imgObj.pointY };
+          img.setPointerCapture(e.pointerId);
+        }
+      });
+
+      img.addEventListener('pointermove', (e) => {
+        if (!imgObj.isPanning) return;
+        imgObj.pointX = e.clientX - imgObj.start.x;
+        imgObj.pointY = e.clientY - imgObj.start.y;
+        setTransform(imgObj);
+      });
+
+      img.addEventListener('pointerup', () => {
+        imgObj.isPanning = false;
+      });
+    }
+
+    // Init Application
+    window.onload = () => {
+      renderApp();
+      document.querySelectorAll('.image-wrapper').forEach(wrapper => observer.observe(wrapper));
+    };
+  </script>
+</body>
+</html>

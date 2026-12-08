@@ -1,8 +1,9 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Daftar Materi Viewer</title>
   <style>
     :root {
@@ -226,6 +227,12 @@
       justify-content: center;
       position: relative;
       overflow: hidden;
+      /* Izinkan gulir vertikal & tangkap gerakan cubit */
+      touch-action: pan-y;
+    }
+
+    .image-wrapper.zoomed {
+      touch-action: none;
     }
 
     .image-wrapper img {
@@ -233,18 +240,14 @@
       max-width: 100%;
       object-fit: contain;
       transform-origin: center center;
-      transition: transform 0.1s ease-out;
+      transition: transform 0.08s ease-out;
       cursor: grab;
-      /* Mengizinkan scroll vertikal normal di HP saat gambar tidak di-zoom */
-      touch-action: pan-y;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
-    .image-wrapper img.zoomed {
-      /* Saat gambar di-zoom, sentuhan dialihkan penuh untuk menggeser (pan) gambar */
-      touch-action: none;
-    }
-
-    .image-wrapper img:active {
+    .image-wrapper:active {
       cursor: grabbing;
     }
 
@@ -541,6 +544,7 @@
 
           // Save State Reference for Zoom & Pan
           allImageElements[fileId] = {
+            wrapper: imgWrapper,
             element: img,
             scale: 1,
             pointX: 0,
@@ -551,7 +555,7 @@
             initialScale: 1
           };
 
-          setupZoomPan(img, fileId);
+          setupZoomPan(imgWrapper, fileId);
         });
 
         folderDiv.appendChild(folderTitle);
@@ -598,13 +602,13 @@
 
     // Zoom & Pan Functions
     function setTransform(imgObj) {
-      if (imgObj.scale <= 1) {
+      if (imgObj.scale <= 1.02) {
         imgObj.scale = 1;
         imgObj.pointX = 0;
         imgObj.pointY = 0;
-        imgObj.element.classList.remove('zoomed');
+        imgObj.wrapper.classList.remove('zoomed');
       } else {
-        imgObj.element.classList.add('zoomed');
+        imgObj.wrapper.classList.add('zoomed');
       }
       imgObj.element.style.transform = `translate(${imgObj.pointX}px, ${imgObj.pointY}px) scale(${imgObj.scale})`;
     }
@@ -638,11 +642,11 @@
       return Math.hypot(dx, dy);
     }
 
-    function setupZoomPan(img, id) {
+    function setupZoomPan(wrapper, id) {
       const imgObj = allImageElements[id];
 
       // 1. Mouse Wheel Zoom (PC)
-      img.addEventListener('wheel', (e) => {
+      wrapper.addEventListener('wheel', (e) => {
         e.preventDefault();
         const delta = e.deltaY < 0 ? 0.2 : -0.2;
         imgObj.scale = Math.min(Math.max(1, imgObj.scale + delta), 5);
@@ -650,7 +654,7 @@
       }, { passive: false });
 
       // 2. Mouse Drag / Pan (PC)
-      img.addEventListener('mousedown', (e) => {
+      wrapper.addEventListener('mousedown', (e) => {
         if (imgObj.scale > 1) {
           e.preventDefault();
           imgObj.isPanning = true;
@@ -672,9 +676,9 @@
       // 3. Touch Events: Pinch-to-Zoom (2 Jari) & Pan (1 Jari saat Zoom) di HP
       let lastTapTime = 0;
 
-      img.addEventListener('touchstart', (e) => {
+      wrapper.addEventListener('touchstart', (e) => {
         if (e.touches.length === 2) {
-          // Mulai cubit 2 jari
+          // Mulai cubit 2 jari di area layar mana pun
           e.preventDefault();
           imgObj.isPanning = false;
           imgObj.initialPinchDistance = getTouchDistance(e.touches);
@@ -684,12 +688,10 @@
           const now = Date.now();
           if (now - lastTapTime < 300) {
             e.preventDefault();
-            if (imgObj.scale > 1) {
-              imgObj.scale = 1;
-            } else {
-              imgObj.scale = 2.5;
-            }
+            imgObj.scale = imgObj.scale > 1 ? 1 : 2.5;
             setTransform(imgObj);
+            lastTapTime = 0;
+            return;
           }
           lastTapTime = now;
 
@@ -704,7 +706,7 @@
         }
       }, { passive: false });
 
-      img.addEventListener('touchmove', (e) => {
+      wrapper.addEventListener('touchmove', (e) => {
         if (e.touches.length === 2 && imgObj.initialPinchDistance) {
           // Proses cubit 2 jari (Pinch-to-Zoom)
           e.preventDefault();
@@ -721,7 +723,7 @@
         }
       }, { passive: false });
 
-      img.addEventListener('touchend', (e) => {
+      wrapper.addEventListener('touchend', (e) => {
         if (e.touches.length < 2) {
           imgObj.initialPinchDistance = null;
         }
